@@ -1,0 +1,14 @@
+[Unit]
+Description=Waydroid binderfs (mount binder devices for the Android container)
+Documentation=man:waydroid(1)
+After=local-fs.target
+Before=waydroid-container.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'mkdir -p /dev/binderfs && mount -t binder binder /dev/binderfs && chmod 666 /dev/binderfs/binder /dev/binderfs/hwbinder /dev/binderfs/vndbinder && ln -sf /dev/binderfs/binder /dev/binder && ln -sf /dev/binderfs/hwbinder /dev/hwbinder && ln -sf /dev/binderfs/vndbinder /dev/vndbinder'
+ExecStop=/bin/sh -c 'umount /dev/binderfs || true'
+
+[Install]
+WantedBy=multi-user.target
