@@ -1,59 +1,66 @@
-# waydroid-firefox-setup
+# android-emulator-firefox
 
-Reproduces the Waydroid + Android Firefox setup used on ARPC (CachyOS) to run
-Firefox for Android in a container — for logging into services (Jira) whose
-Entra Conditional Access policy blocks the desktop browser.
+Run Firefox for Android in an Android emulator disguised as a real Google
+Pixel Tablet — for logging into services (Jira) whose Entra Conditional
+Access policy blocks the desktop browser.
+
+The AVD runs the API 31 `google_apis` x86_64 image (**userdebug**, so
+`adb root` works) with a Pixel Tablet identity baked into
+`/system/build.prop`. Verified working 2026-12-28: Firefox 133 logs into
+Jira via Microsoft SSO.
 
 ## What this reproduces
 
-- Waydroid 1.6.3 + LineageOS 13 (Android 13) x86_64, MAINLINE vendor image
-- binderfs workaround service (CachyOS kernel exposes binder devices that
-  waydroid-container doesn't mount itself)
-- AMD GPU props (`/var/lib/waydroid/waydroid_base.prop` — mesa/gbm/radeon,
-  `/dev/dri/renderD129`)
-- UFW fix: forwarded container TCP was blocked → `ufw default allow ROUTED`
-- `suspend_action=stop` (container stops instead of freezing on idle)
-- scrcpy streaming (waydroid package on CachyOS is CLI-only, no renderer)
-- Firefox for Android (Fenix 133 Play APK) install + launch helper
-- adb over TCP at `192.168.240.112:5555` (container IP is stable via dnsmasq)
+- AVD `Pixel_Tablet_Jira31`: Pixel Tablet hardware profile (2560x1600 @
+  320dpi), 3 GB RAM, `-gpu swiftshader`
+- Pixel Tablet identity mask (`mask-append.prop`) baked into
+  `/system/build.prop` on the scratch overlay: model/name/device =
+  tangorpro, fingerprint `google/tangorpro/…:13/TP1A.240905.010/…`,
+  build id + patch level 2024-09-05
+- Firefox for Android 133 (universal APK, x86_64) install + launch helper
 
 ## Usage
 
 ```sh
-# one-time, as root
-sudo ./install.sh
+# one-time (needs Android SDK cmdline-tools under ~/Android/Sdk)
+./install-emulator.sh
 
-# each session, as desktop user
-./scripts/waydroid-start.sh
-./scripts/firefox.sh            # opens scrcpy window
+# each session
+./scripts/start-emulator.sh          # emulator window is the display
+./scripts/apply-mask.sh              # once per fresh userdata wipe
 ./scripts/launch-firefox.sh --url https://id.atlassian.com/login
 ```
 
-## Known issue
+## Gotchas (learned the hard way)
 
-The container crashes roughly every 10–20 min of idleness with:
+- **`-gpu swiftshader`, NOT `swiftshader_indirect`.** The indirect GL
+  transport loses its context on hybrid-GPU hosts (`context was preempted`
+  in the emulator log) and `surfaceflinger` + `systemui` then spin at 100%
+  CPU inside the guest until the whole UI freezes. Guest reboots don't fix
+  it — the broken context lives in the qemu process; kill it and relaunch.
+- **Emulator 37.x ignores `ro.*` passed via `-prop`** ("only `qemu.*`
+  properties are supported"). The mask must be baked into
+  `/system/build.prop` (see `scripts/apply-mask.sh`), which needs
+  `-writable-system` and the userdebug image.
+- **Don't mask `ro.build.type`/`ro.build.tags` to user values** on the
+  emulator image: `adbd` refuses root (breaks the bake), and user-build
+  props can black-screen surfaceflinger via init's cgroup check.
+- **If the guest hangs on boot** (adb offline, qemu pegged): delete
+  `~/.android/avd/Pixel_Tablet_Jira31.avd/*.qcow2` and relaunch — stale
+  scratch overlays corrupt boot. This also wipes userdata (re-run
+  `apply-mask.sh` + reinstall Firefox afterwards).
+- **`ro.kernel.qemu=1` / `ro.boot.qemu=1` still leak.** `ro.boot.qemu` is
+  injected via bootconfig by the emulator binary itself (no flag to
+  disable); `ro.kernel.qemu` can be removed by editing
+  `/vendor/etc/init/hw/init.ranchu.rc` in the guest, but it costs an image
+  edit per userdata wipe. Entra CA doesn't check them for browser logins.
+- Remaining tells vs a real Pixel Tablet: Android 12/SDK 31 (image),
+  x86_64 abilist, `userdebug`/`dev-keys`, `ro.hardware=ranchu`. Good
+  enough for UA / client-hints / build-prop based Conditional Access; not
+  for Play Integrity hardware attestation.
 
-```
-waydroid[...]: Introspect error on :1.13:/ContainerManager:
-dbus.exceptions.DBusException ... NoReply
-```
+## History
 
-then "Stopping container" / "Terminating session". Recovery is:
-
-```sh
-./scripts/waydroid-start.sh     # restart session
-./scripts/firefox.sh            # reconnect adb + scrcpy
-```
-
-Not root-caused; `suspend_action=stop` mitigates but doesn't eliminate it.
-
-## Notes
-
-- `waydroid session start` is sudo-free once `waydroid-binderfs.service`
-  mounted `/dev/binderfs/*` with mode 666.
-- Device shows up as generic "WayDroid x86_64 Device"; for Entra CA the
-  fingerprint matters more than the model. Masking via `[properties]` in
-  `/var/lib/waydroid/waydroid.cfg` (`ro.product.model`, etc.) is WIP.
-- In-container UI automation via `adb shell input` and
-  `adb shell uiautomator dump` works; `javascript:` URLs in the Firefox
-  address bar work for DOM injection.
+Originally a Waydroid-based setup (2026-12). Waydroid was uninstalled and
+the repo reworked around the stock Android emulator, which is more
+stable and needs no container privileges.
