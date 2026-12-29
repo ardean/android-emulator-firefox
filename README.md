@@ -24,6 +24,27 @@ UA/client-hint-based Conditional Access; no device attestation. Log in once;
 the session stays in that profile. Override with `ANDROID_VERSION`,
 `WIDTH`, `HEIGHT`, `PROFILE`.
 
+## Reuse the session from jira-working-hours
+
+Start with a debug port and point the Go server at it:
+
+```sh
+DEBUG_PORT=28082 ./desktop-firefox.sh --url https://qualitasag.atlassian.net/jira
+```
+
+Then in `jira-working-hours/.env`:
+
+```
+JIRA_CDP_URL=http://127.0.0.1:28082
+```
+
+The server talks to Firefox' native WebDriver BiDi remote agent over
+WebSocket (no geckodriver needed) and reuses the logged-in session for
+ticket sync and worklog posts — same as the Brave/CDP flow, just Firefox.
+Only one client can hold the BiDi session at a time; close the UI tab
+usage or restart Firefox if a run reports "Maximum number of active
+sessions".
+
 ## Verified
 
 2026-12-29: logged into Atlassian Jira (`id.atlassian.com` / Entra SSO)

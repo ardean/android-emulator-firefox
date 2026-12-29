@@ -7,6 +7,9 @@ set -euo pipefail
 PROFILE="${PROFILE:-$HOME/.local/share/android-firefox/desktop-profile}"
 FIREFOX="${FIREFOX:-firefox}"
 ANDROID_VERSION="${ANDROID_VERSION:-13}"
+# Optional: expose the WebDriver BiDi remote agent so jira-working-hours can
+# reuse this session (set JIRA_CDP_URL=http://127.0.0.1:28082 there).
+DEBUG_PORT="${DEBUG_PORT:-}"
 # Pixel Tablet viewport: 2560x1600 @ 320dpi = 1280x800 CSS px
 WIDTH="${WIDTH:-1280}"
 HEIGHT="${HEIGHT:-800}"
@@ -30,4 +33,5 @@ user_pref("datareporting.policy.firstRunURL", "");
 user_pref("browser.startup.homepage_override.mstone", "ignore");
 EOF
 
-exec "$FIREFOX" --no-remote --profile "$PROFILE" --width "$WIDTH" --height "$HEIGHT" ${URL:+"$URL"}
+exec "$FIREFOX" --no-remote --profile "$PROFILE" --width "$WIDTH" --height "$HEIGHT" \
+  ${DEBUG_PORT:+--remote-debugging-port="$DEBUG_PORT"} ${URL:+"$URL"}
