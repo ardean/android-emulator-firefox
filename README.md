@@ -24,13 +24,8 @@ UA/client-hint-based Conditional Access; no device attestation. Log in once;
 the session stays in that profile. Override with `ANDROID_VERSION`,
 `WIDTH`, `HEIGHT`, `PROFILE`.
 
-## Emulator fallback
+## Verified
 
-Full Android emulator setup (API 31 google_apis image, Pixel Tablet
-identity mask baked into `/system/build.prop`, Firefox for Android 133)
-lives in [docs/emulator/](docs/emulator/). Verified 2026-12-28 for
-Microsoft SSO login into Jira. See [docs/emulator/README.md](docs/emulator/README.md)
-for usage and gotchas.
-
----
-
+2026-12-29: logged into Atlassian Jira (`id.atlassian.com` / Entra SSO)
+successfully with this profile on a Linux desktop — the Entra Conditional
+Access policy blocking the regular desktop browser accepts this spoof.
